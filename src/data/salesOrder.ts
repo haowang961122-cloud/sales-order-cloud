@@ -30,6 +30,7 @@ export interface ISalesOrder {
   note: string; // 说明
   shipped?: boolean; // 是否已发货（内部标记，不打印）
   shippedAt?: string; // 标记发货的时间（ISO）
+  shippedUpdatedAt?: string; // 最后一次改发货状态的时间（ISO），用于手机与电脑之间谁更新以谁为准
   createdAt: string; // ISO 时间戳
 }
 
@@ -193,8 +194,9 @@ export function deleteOrder(id: string): void {
 export function setOrderShipped(id: string, shipped: boolean): ISalesOrder | undefined {
   const target = readOrders().find((order) => order.id === id);
   if (!target) return undefined;
-  const next: ISalesOrder = { ...target, shipped };
-  if (shipped) next.shippedAt = new Date().toISOString();
+  const now = new Date().toISOString();
+  const next: ISalesOrder = { ...target, shipped, shippedUpdatedAt: now };
+  if (shipped) next.shippedAt = now;
   else delete next.shippedAt;
   updateOrder(next);
   return next;

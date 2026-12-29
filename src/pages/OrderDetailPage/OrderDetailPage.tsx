@@ -18,7 +18,7 @@ import {
   setOrderShipped,
   isShipped,
 } from '@/data/salesOrder';
-import { isLocalDesktop } from '@/data/sharedSnapshot';
+import { isLocalDesktop, requestShipToggle } from '@/data/sharedSnapshot';
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -27,9 +27,18 @@ export default function OrderDetailPage() {
   const uncostedLineCount = order ? orderUncostedLineCount(order) : 0;
   const shipped = order ? isShipped(order) : false;
 
-  const handleToggleShipped = () => {
+  const handleToggleShipped = async () => {
     if (!order) return;
-    const next = setOrderShipped(order.id, !shipped);
+    const target = !shipped;
+    if (!isLocalDesktop()) {
+      // 手机端：服务端接口改发货状态
+      const ok = await requestShipToggle(order.id, target);
+      if (!ok) {
+        toast.error('标记失败，请检查网络后重试');
+        return;
+      }
+    }
+    const next = setOrderShipped(order.id, target);
     if (!next) {
       toast.error('单据不存在或已删除');
       return;
@@ -94,12 +103,10 @@ export default function OrderDetailPage() {
             {shipped ? <PackageCheck className="h-3.5 w-3.5" /> : <Truck className="h-3.5 w-3.5" />}
             {shipped ? '已发货' : '未发货'}
           </span>
-          {isLocalDesktop() && (
-            <Button variant="outline" size="sm" onClick={handleToggleShipped}>
-              {shipped ? <Truck className="h-4 w-4" /> : <PackageCheck className="h-4 w-4" />}
-              {shipped ? '改回未发货' : '标记已发货'}
-            </Button>
-          )}
+          <Button variant="outline" size="sm" onClick={handleToggleShipped}>
+            {shipped ? <Truck className="h-4 w-4" /> : <PackageCheck className="h-4 w-4" />}
+            {shipped ? '改回未发货' : '标记已发货'}
+          </Button>
           {isLocalDesktop() && (
             <Link to={`/?edit=${order.id}`}>
               <Button variant="outline" size="sm">

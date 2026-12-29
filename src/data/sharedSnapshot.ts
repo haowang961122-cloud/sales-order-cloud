@@ -91,12 +91,43 @@ export function mergeSharedSnapshot(remote: SharedSnapshot): void {
       const localIds = new Set(
         local.map((item) => (item && typeof item.id === 'string' ? item.id : '')).filter(Boolean)
       );
-      const extra = parseList(remoteValue).filter((item) => {
+      const remoteItems = parseList(remoteValue);
+      const extra = remoteItems.filter((item) => {
         const id = item && typeof item.id === 'string' ? item.id : '';
         return !id || !localIds.has(id);
       });
-      if (extra.length > 0) {
-        localStorage.setItem(storageKey(key), JSON.stringify([...local, ...extra]));
+      let next = extra.length > 0 ? [...local, ...extra] : local;
+      if (key === 'orders') {
+        // 手机上标记/取消的「已发货」要同步回电脑：谁最后一次改动更新，就听谁的
+        const remoteShip = new Map(
+          remoteItems
+            .filter((item) => item && typeof item.id === 'string')
+            .map((item) => [
+              item.id as string,
+              {
+                shipped: item.shipped === true,
+                at: String(item.shippedUpdatedAt || item.shippedAt || ''),
+              },
+            ])
+        );
+        if (remoteShip.size > 0) {
+          next = next.map((item) => {
+            const id = item && typeof item.id === 'string' ? item.id : '';
+            if (!id) return item;
+            const remote = remoteShip.get(id);
+            if (!remote || !remote.at) return item;
+            const localAt = String(item.shippedUpdatedAt || item.shippedAt || '');
+            if (localAt && localAt >= remote.at) return item;
+            if ((item.shipped === true) === remote.shipped) return item;
+            const merged: Record<string, unknown> = { ...item, shipped: remote.shipped, shippedUpdatedAt: remote.at };
+            if (remote.shipped) merged.shippedAt = remote.at;
+            else delete merged.shippedAt;
+            return merged;
+          });
+        }
+      }
+      if (next !== local) {
+        localStorage.setItem(storageKey(key), JSON.stringify(next));
       }
       continue;
     }
@@ -116,6 +147,21 @@ export function mergeSharedSnapshot(remote: SharedSnapshot): void {
 }
 
 type SyncErrorHandler = (message: string) => void;
+
+// 标记发货：手机端也能用（服务端只改这一张单的发货状态），电脑端直接改本机数据
+export async function requestShipToggle(id: string, shipped: boolean): Promise<boolean> {
+  try {
+    const response = await fetch('/api/ship', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, shipped }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
 
 let syncQueue: Promise<void> = Promise.resolve();
 let syncErrorHandler: SyncErrorHandler | null = null;

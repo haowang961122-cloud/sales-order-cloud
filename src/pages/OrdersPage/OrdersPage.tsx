@@ -5,7 +5,7 @@ import { ReceiptText, Trash2, Plus, FileStack, Wallet, HandCoins, ArrowLeft, Tru
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { isLocalDesktop } from '@/data/sharedSnapshot';
+import { isLocalDesktop, requestShipToggle } from '@/data/sharedSnapshot';
 import {
   loadOrders,
   deleteOrder,
@@ -90,8 +90,17 @@ export default function OrdersPage() {
     }
   };
 
-  const handleToggleShipped = (order: ISalesOrder) => {
-    const next = setOrderShipped(order.id, !isShipped(order));
+  const handleToggleShipped = async (order: ISalesOrder) => {
+    const target = !isShipped(order);
+    if (!isLocalDesktop()) {
+      // 手机端：走服务端接口，只改这张单的发货状态
+      const ok = await requestShipToggle(order.id, target);
+      if (!ok) {
+        toast.error('标记失败，请检查网络后重试');
+        return;
+      }
+    }
+    const next = setOrderShipped(order.id, target);
     if (!next) {
       toast.error('单据不存在或已删除');
       return;
@@ -246,18 +255,18 @@ export default function OrdersPage() {
                   <Button asChild variant="outline" size="sm">
                     <Link to={`/orders/${order.id}`}>查看详情</Link>
                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={isShipped(order) ? 'border-emerald-500/50 text-emerald-600 hover:bg-emerald-500/10' : 'border-amber-500/50 text-amber-600 hover:bg-amber-500/10'}
+                    onClick={() => handleToggleShipped(order)}
+                    title={isShipped(order) ? '改回未发货' : '标记为已发货'}
+                  >
+                    {isShipped(order) ? <PackageCheck className="h-4 w-4" /> : <Truck className="h-4 w-4" />}
+                    {isShipped(order) ? '已发货' : '标记发货'}
+                  </Button>
                   {isLocalDesktop() && (
                     <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className={isShipped(order) ? 'border-emerald-500/50 text-emerald-600 hover:bg-emerald-500/10' : 'border-amber-500/50 text-amber-600 hover:bg-amber-500/10'}
-                        onClick={() => handleToggleShipped(order)}
-                        title={isShipped(order) ? '改回未发货' : '标记为已发货'}
-                      >
-                        {isShipped(order) ? <PackageCheck className="h-4 w-4" /> : <Truck className="h-4 w-4" />}
-                        {isShipped(order) ? '已发货' : '标记发货'}
-                      </Button>
                       <Button asChild variant="outline" size="sm">
                         <Link to={`/?edit=${order.id}`}>编辑</Link>
                       </Button>

@@ -68,7 +68,7 @@ export const Layout = () => {
       <main className="mx-auto max-w-5xl px-3 py-4 sm:px-4 sm:py-6 print:p-0">
         {!localDesktop && (
           <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm text-primary print:hidden">
-            只读查看模式 · 手机上不能修改数据
+            只读查看模式 · 手机上可以查看订单和标记发货，改单请在电脑上操作
           </div>
         )}
         <Outlet />
