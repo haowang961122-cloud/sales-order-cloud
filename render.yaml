@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: sales-order-cloud
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: CLOUD_MODE
+        value: "1"
+      - key: DATA_DIR
+        value: /data
+      - key: PORT
+        value: "8080"
+      - key: SKIP_BUILD
+        value: "1"
