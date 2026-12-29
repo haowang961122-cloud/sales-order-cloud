@@ -4,6 +4,7 @@ import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getTunnelState, restartTunnel, startTunnel, stopTunnel } from './tunnel.mjs';
+import { scheduleCloudSync } from './cloud-sync.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, '.runtime-data');
@@ -371,6 +372,44 @@ export async function handleApi(request, response, url) {
     return;
   }
 
+  if (url.pathname === '/api/ship' && request.method === 'POST') {
+    // 手机也能标记「已发货」：只改这一张单的发货状态，其余字段一律不动
+    const canShip = localTrusted || Boolean(session) || !passwordRequired;
+    if (!canShip) {
+      sendJson(response, 401, { error: '请先登录' });
+      return;
+    }
+    const body = await readBody(request, 64 * 1024);
+    const id = String(body?.id || '');
+    const shipped = body?.shipped === true;
+    if (!id) {
+      sendJson(response, 400, { error: '参数不正确' });
+      return;
+    }
+    const current = (await readJsonFile(SNAPSHOT_FILE)) || {};
+    let orders = [];
+    try {
+      const parsed = JSON.parse(current.orders || '[]');
+      orders = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      orders = [];
+    }
+    const index = orders.findIndex((item) => item && item.id === id);
+    if (index < 0) {
+      sendJson(response, 404, { error: '单据不存在' });
+      return;
+    }
+    const now = new Date().toISOString();
+    const next = { ...orders[index], shipped, shippedUpdatedAt: now };
+    if (shipped) next.shippedAt = now;
+    else delete next.shippedAt;
+    orders[index] = next;
+    await writeJsonFile(SNAPSHOT_FILE, { ...current, orders: JSON.stringify(orders) });
+    if (!CLOUD_MODE) scheduleCloudSync();
+    sendJson(response, 200, { ok: true, order: next });
+    return;
+  }
+
   if (url.pathname === '/api/snapshot' && request.method === 'POST') {
     // 电脑本机（回环地址 + 本机 Host + 本机 Origin）不需要登录即可写入；
     // 云端模式下登录后的电脑浏览器也可以写；手机会话一律只读。
@@ -389,6 +428,8 @@ export async function handleApi(request, response, url) {
       return;
     }
     await writeJsonFile(SNAPSHOT_FILE, snapshot);
+    // 电脑本机保存后，顺手把最新数据同步到云端（未配置云端地址时自动跳过）
+    if (!CLOUD_MODE) scheduleCloudSync();
     sendJson(response, 200, { ok: true });
     return;
   }

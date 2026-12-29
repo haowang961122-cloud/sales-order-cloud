@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApi, isApiPath, sendJson } from './shared-api.mjs';
 import { startTunnel } from './tunnel.mjs';
+import { hasCloudTarget, pushNow } from './cloud-sync.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(ROOT, 'dist', 'output');
@@ -120,6 +121,12 @@ server.listen(PORT, HOST, async () => {
     console.log(`外网通道启动中：${tunnel.starting ? '正在建立' : '已开启'}`);
   } else {
     console.log('外网通道已关闭（可在「手机访问设置」里重新开启）');
+  }
+  // 开机后把本机数据推一次到云端，云端免费实例重启丢数据时能自动补回来
+  if (await hasCloudTarget()) {
+    pushNow()
+      .then((result) => console.log(result?.ok ? '已把最新数据同步到云端' : '云端同步失败，稍后保存订单时会自动重试'))
+      .catch(() => console.log('云端同步失败，稍后保存订单时会自动重试'));
   }
 });
 
