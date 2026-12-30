@@ -127,6 +127,11 @@ server.listen(PORT, HOST, async () => {
     pushNow()
       .then((result) => console.log(result?.ok ? '已把最新数据同步到云端' : '云端同步失败，稍后保存订单时会自动重试'))
       .catch(() => console.log('云端同步失败，稍后保存订单时会自动重试'));
+    // 免费云端重启会清空数据：电脑开着时每 3 分钟兜一次底，手机上随时打开都能看到数据
+    const timer = setInterval(() => {
+      pushNow().catch(() => undefined);
+    }, 3 * 60 * 1000);
+    timer.unref?.();
   }
 });
 

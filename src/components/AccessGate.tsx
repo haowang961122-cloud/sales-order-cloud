@@ -172,6 +172,20 @@ export default function AccessGate({ children }: AccessGateProps) {
     );
   }
 
+  // 云端还没有数据（免费实例重启/重新部署会清空），手机上没法自己补，需要电脑同步过来
+  const cloudEmptyOnPhone = Boolean(status?.canSetup && status.cloudMode && status.writeAllowed === false);
+
+  if (cloudEmptyOnPhone) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-muted/30 px-6 py-8 text-center">
+        <p className="max-w-sm text-sm text-muted-foreground">
+          云端暂时还没有数据（免费服务器重启后会清空一次）。请在电脑上打开销售单程序，数据会自动同步到云端，然后回到本页点“重新加载”。
+        </p>
+        <Button onClick={() => window.location.reload()}>重新加载</Button>
+      </main>
+    );
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-muted/30 px-4 py-8">
       <Card className="w-full max-w-md">
