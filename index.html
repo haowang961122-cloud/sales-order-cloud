@@ -1,11 +1,40 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1e2a4a" />
+    <title>高定家居销售单</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- 兜底界面：脚本还没跑起来时先显示，React 一挂载就会被替换掉 -->
+      <div id="boot-fallback" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;color:#334155;background:#f1f5f9;text-align:center">
+        <p id="boot-text" style="margin:0;font-size:15px">正在加载销售单…</p>
+      </div>
+    </div>
+    <script>
+      // 兜底提示：12 秒内如果 React 还没把界面渲染出来，就给用户明确的手动操作，避免出现一片空白
+      (function () {
+        var text = document.getElementById('boot-text');
+        var timer = setTimeout(function () {
+          var root = document.getElementById('root');
+          if (!root || !document.getElementById('boot-text')) return;
+          text.innerHTML = '页面还没加载出来。可能是服务器正在唤醒（免费版首次打开需要 30~60 秒），也可能是网络较慢。请等一会儿再点下面的按钮。';
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = '重新加载';
+          btn.style.cssText = 'padding:10px 22px;border-radius:8px;border:0;background:#1e2a4a;color:#fff;font-size:15px';
+          btn.onclick = function () { location.reload(); };
+          text.parentNode.appendChild(btn);
+        }, 12000);
+        window.addEventListener('load', function () {
+          setTimeout(function () {
+            if (!document.getElementById('boot-text')) clearTimeout(timer);
+          }, 500);
+        });
+      })();
+    </script>
     <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>

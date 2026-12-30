@@ -8,7 +8,11 @@ import AccessGate from '@/components/AccessGate';
 import { Toaster } from '@/components/ui/sonner';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root')!;
+// 丢掉 index.html 里的兜底占位，交给 React 渲染
+document.getElementById('boot-fallback')?.remove();
+
+createRoot(rootElement).render(
   <StrictMode>
     <BrowserRouter basename={import.meta.env.MIAODA_CLIENT_BASE_PATH || '/'}>
       <ErrorBoundary FallbackComponent={ErrorFallback}>

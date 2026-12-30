@@ -132,5 +132,8 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     outDir: 'dist/client',
+    // 兼容老一点的手机浏览器 / 微信内置浏览器，避免语法不支持导致整页空白
+    target: ['es2019', 'chrome80', 'safari14', 'firefox78'],
+    cssTarget: ['chrome80', 'safari14'],
   },
 }));

@@ -27,27 +27,44 @@ interface AccessStatus {
   cloudMode?: boolean;
 }
 
-async function fetchStatus(): Promise<AccessStatus | null> {
-  try {
-    const response = await fetch('/api/status', { credentials: 'same-origin', cache: 'no-store' });
-    if (!response.ok) return null;
-    return (await response.json()) as AccessStatus;
-  } catch {
-    return null;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// 免费云端实例会休眠，首次打开可能要等几十秒；这里多试几次，别一失败就报错
+async function fetchStatus(attempts = 3): Promise<AccessStatus | null> {
+  for (let index = 0; index < attempts; index += 1) {
+    try {
+      const response = await fetch('/api/status', { credentials: 'same-origin', cache: 'no-store' });
+      if (response.ok) return (await response.json()) as AccessStatus;
+      if (response.status === 404) return null;
+    } catch {
+      // 网络还没通，继续重试
+    }
+    if (index < attempts - 1) await sleep(2500 * (index + 1));
   }
+  return null;
 }
 
-async function loadSharedSnapshot(): Promise<void> {
-  const response = await fetch('/api/snapshot', { credentials: 'same-origin', cache: 'no-store' });
-  if (!response.ok) throw new Error('读取共享订单失败，请重新登录');
-  const remote = (await response.json()) as SharedSnapshot;
-  if (isLocalDesktop()) {
-    // 电脑本机数据优先：只合并服务端多出来的记录，然后把合并结果回传，避免刚保存的订单被旧快照覆盖
-    mergeSharedSnapshot(remote);
-    queueSharedSnapshotSync();
-  } else {
-    applySharedSnapshot(remote);
+async function loadSharedSnapshot(attempts = 3): Promise<void> {
+  let lastError: unknown = null;
+  for (let index = 0; index < attempts; index += 1) {
+    try {
+      const response = await fetch('/api/snapshot', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) throw new Error('读取共享订单失败，请重新登录');
+      const remote = (await response.json()) as SharedSnapshot;
+      if (isLocalDesktop()) {
+        // 电脑本机数据优先：只合并服务端多出来的记录，然后把合并结果回传，避免刚保存的订单被旧快照覆盖
+        mergeSharedSnapshot(remote);
+        queueSharedSnapshotSync();
+      } else {
+        applySharedSnapshot(remote);
+      }
+      return;
+    } catch (error) {
+      lastError = error;
+      if (index < attempts - 1) await sleep(2000 * (index + 1));
+    }
   }
+  throw lastError instanceof Error ? lastError : new Error('读取共享订单失败，请重新登录');
 }
 
 export default function AccessGate({ children }: AccessGateProps) {
@@ -57,10 +74,14 @@ export default function AccessGate({ children }: AccessGateProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [slowHint, setSlowHint] = useState(false);
 
   useEffect(() => {
     let active = true;
     setSyncErrorHandler((message) => toast.error(message, { duration: 8000 }));
+    const hintTimer = setTimeout(() => {
+      if (active) setSlowHint(true);
+    }, 8000);
     const checkAccess = async () => {
       try {
         const nextStatus = await fetchStatus();
@@ -72,12 +93,15 @@ export default function AccessGate({ children }: AccessGateProps) {
           setAuthenticated(nextStatus.authenticated);
         }
       } catch {
-        if (active) setError('共享访问服务尚未启动，请在电脑上运行销售单启动程序。');
+        if (active) setError('没连上共享服务，请检查网络后点“重新加载”。');
+      } finally {
+        clearTimeout(hintTimer);
       }
     };
     void checkAccess();
     return () => {
       active = false;
+      clearTimeout(hintTimer);
       setSyncErrorHandler(null);
     };
   }, []);
@@ -128,8 +152,22 @@ export default function AccessGate({ children }: AccessGateProps) {
   // 电脑本机免密：状态还没回来时只显示加载中，不再闪一下登录框
   if (!status && !error) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-muted/30 px-4 py-8">
+      <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-muted/30 px-6 py-8 text-center">
         <p className="text-sm text-muted-foreground">正在加载销售单…</p>
+        {slowHint && (
+          <p className="max-w-xs text-xs text-muted-foreground">
+            云端服务器空闲时会休眠，第一次打开需要 30~60 秒，请稍等一下。
+          </p>
+        )}
+      </main>
+    );
+  }
+
+  if (!status && error) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-muted/30 px-6 py-8 text-center">
+        <p className="max-w-sm text-sm text-destructive">{error}</p>
+        <Button onClick={() => window.location.reload()}>重新加载</Button>
       </main>
     );
   }
